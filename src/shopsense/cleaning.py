@@ -1,8 +1,26 @@
 import pandas as pd
 import numpy as np 
-from loader import Customers , Products , Orders , OrderItems
-# Customers empty cells
+from loader import load_store_master , load_order_items , load_orders
 
-# Customers.fillna(130, inplace = True)
+Customers,Products = load_store_master()
 
-print (Customers.info())
+
+
+# cleaning-Customers
+
+def CustomersClean():
+        #first we should remove Customers who doesn't have customer_id
+    Customers["customer_id"].dropna(inplace=True)
+# then we should fill the empty cells , Column by Column
+    #name 
+    Customers["name"] = Customers["name"].fillna(Customers["customer_id"])
+    # city 
+    Customers["city"] = Customers["city"].fillna("Unkown")
+    # wrong age 
+    Customers.loc[Customers["age"]>75 , "age"] = None
+    Customers.loc[Customers["age"] < 7 , "age"] = None
+# cleaning and remove duplicates 
+    Customers.drop_duplicates(inplace= True)
+
+CustomersClean()
+
