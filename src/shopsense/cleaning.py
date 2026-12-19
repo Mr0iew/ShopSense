@@ -8,31 +8,19 @@ Customers,Products = load_store_master()
 
 # cleaning-Customers
 
-def CustomersClean():
+def CustomersClean(df):
         #first we should remove Customers who doesn't have customer_id
-    Customers["customer_id"].dropna(inplace=True)
+    df.dropna(subset="customer_id",inplace=True)
 # then we should fill the empty cells , Column by Column
     #name 
-    Customers["name"] = Customers["name"].fillna(Customers["customer_id"])
+    df["name"] = df["name"].fillna(df["customer_id"])
     # city 
-    Customers["city"] = Customers["city"].fillna("Unkown")
+    df["city"] = df["city"].str.strip().str.title().fillna("Unknown")
     # wrong age 
-    Customers.loc[Customers["age"]>75 , "age"] = None
-    Customers.loc[Customers["age"] < 7 , "age"] = None
+    df.loc[df["age"]>100 , "age"] = np.nan
+    df.loc[df["age"] < 18 , "age"] = np.nan
 # cleaning and remove duplicates 
-    Customers.drop_duplicates(inplace= True)
+    df.drop_duplicates(subset="customer_id",inplace= True)
 
-CustomersClean()
+CustomersClean(Customers)
 
-# cleaning-products
-
-def ProductsClean():
-        #first we should remove Products who doesn't have Product_id 
-    Products["product_id"].dropna(inplace=True)
-# then we should fill the empty cells , Column by Column
-    #product_name 
-    Products["product_name"] = Products["product_name"].fillna(Products["product_id"])
-# cleaning and remove duplicates 
-    Products.drop_duplicates(inplace= True)
-
-ProductsClean()
