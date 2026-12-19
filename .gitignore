@@ -69,3 +69,7 @@ logs/
 .cache/
 .mypy_cache/
 .ruff_cache/
+
+raw/
+processed/
+~$*
