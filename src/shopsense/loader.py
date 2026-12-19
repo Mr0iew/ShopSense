@@ -1,26 +1,30 @@
 #python3!
 import pandas as pd
 
-# path raw files
-path = {
-    
-    "order_items":"P:\ShopSense\\raw\order_items.csv",
-    "orders_2024":"P:\ShopSense\\raw\orders_2024.csv",
-    "orders_2025": "P:\ShopSense\\raw\orders_2025.csv",
-    "store_master":"P:\ShopSense\\raw\store_master.xlsx"
+#path raw files
+PATHS = {
+    "order_items": r"P:\ShopSense\raw\order_items.csv",
+    "orders_2024": r"P:\ShopSense\raw\orders_2024.csv",
+    "orders_2025": r"P:\ShopSense\raw\orders_2025.csv",
+    "orders_all": r"P:\ShopSense\raw\orders.csv",
+    "store_master": r"P:\ShopSense\raw\store_master.xlsx",
 }
 
 # Read and load Customers and Products data
 
-StoreMaster = pd.read_excel(path["store_master"],sheet_name=None)
-Customers = StoreMaster["Customers"]
-Products = StoreMaster["Products"]
-
+def load_store_master():
+    sheets = pd.read_excel(PATHS["store_master"], sheet_name=None)
+    return sheets["Customers"], sheets["Products"]
 
 # Read and load Orders data
 
-orders2024 = pd.read_csv(path["orders_2024"])
-orders2025 = pd.read_csv(path["orders_2025"])
-Orders = pd.concat([orders2024 ,orders2025],ignore_index=True)
-Orders.to_csv("P:\ShopSense\\raw\orders.csv")
-OrderItems = pd.read_csv(path["order_items"])
+def load_orders(save_combined=False):
+    o24 = pd.read_csv(PATHS["orders_2024"])
+    o25 = pd.read_csv(PATHS["orders_2025"])
+    orders = pd.concat([o24, o25], ignore_index=True)
+    if save_combined:
+        orders.to_csv(PATHS["orders_all"], index=False)
+    return orders
+
+def load_order_items():
+    return pd.read_csv(PATHS["order_items"])
