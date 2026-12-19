@@ -11,12 +11,13 @@ def load_store_master():
 
 # Read and load Orders data
 
-def load_orders(save_combined=False):
+def load_orders(save_combined=True):
     o24 = pd.read_csv(PATHS["orders_2024"])
     o25 = pd.read_csv(PATHS["orders_2025"])
     orders = pd.concat([o24, o25], ignore_index=True)
     if save_combined:
         PROCESSED.mkdir(exist_ok=True)
         orders.to_csv(PATHS["orders_all"], index=False)
+    return orders    
 def load_order_items():
     return pd.read_csv(PATHS["order_items"])
