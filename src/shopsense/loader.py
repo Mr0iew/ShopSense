@@ -1,14 +1,7 @@
 #python3!
 import pandas as pd
-
-#path raw files
-PATHS = {
-    "order_items": r"P:\ShopSense\raw\order_items.csv",
-    "orders_2024": r"P:\ShopSense\raw\orders_2024.csv",
-    "orders_2025": r"P:\ShopSense\raw\orders_2025.csv",
-    "orders_all": r"P:\ShopSense\raw\orders.csv",
-    "store_master": r"P:\ShopSense\raw\store_master.xlsx",
-}
+#path files
+from config import PATHS , PROCESSED
 
 # Read and load Customers and Products data
 
@@ -23,8 +16,7 @@ def load_orders(save_combined=False):
     o25 = pd.read_csv(PATHS["orders_2025"])
     orders = pd.concat([o24, o25], ignore_index=True)
     if save_combined:
+        PROCESSED.mkdir(exist_ok=True)
         orders.to_csv(PATHS["orders_all"], index=False)
-    return orders
-
 def load_order_items():
     return pd.read_csv(PATHS["order_items"])
