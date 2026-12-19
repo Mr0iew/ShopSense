@@ -24,3 +24,15 @@ def CustomersClean():
 
 CustomersClean()
 
+# cleaning-products
+
+def ProductsClean():
+        #first we should remove Products who doesn't have Product_id 
+    Products["product_id"].dropna(inplace=True)
+# then we should fill the empty cells , Column by Column
+    #product_name 
+    Products["product_name"] = Products["product_name"].fillna(Products["product_id"])
+# cleaning and remove duplicates 
+    Products.drop_duplicates(inplace= True)
+
+ProductsClean()
