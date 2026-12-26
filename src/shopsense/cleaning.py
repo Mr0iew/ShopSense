@@ -51,6 +51,11 @@ def CustomersClean(df):
     df.loc[df["age"]>100 , "age"] = np.nan
     df.loc[df["age"] < 18 , "age"] = np.nan
 
+#===Fill missing ages with unknown
+    empAGE = df["age"].isna().sum()
+    log_issue("customers","missing age",empAGE,"filled with unknown","age is not available" )
+    df["age"] = df["age"].astype(object).fillna("unknown")
+
 # cleaning and remove duplicates 
     dupC = df.duplicated(subset="customer_id").sum()
     log_issue("customers","duplicate customer",dupC ,"dropped","same customer id repeated")
@@ -163,17 +168,212 @@ def OrdersAllClean(df, customers=None):
     return df
 
 #=============================================================================================
+
+def OrderItemsClean(df, products, orders):
+
+    df = df.copy()
+
+    # =========================================
+    # Priority 1: Remove duplicate order items
+
+    dup = df.duplicated(subset="order_item_id").sum()
+
+    log_issue(
+        "order_items",
+        "duplicate order_item_id",
+        dup,
+        "dropped",
+        "same order item recorded twice"
+    )
+
+    df.drop_duplicates(
+        subset="order_item_id",
+        keep="first",
+        inplace=True
+    )
+
+    # =========================================
+    # Priority 2: Fix prices that are exactly
+    # 100 times the catalog price
+
+    price_map = products.set_index("product_id")["price"]
+
+    catalog_price = df["product_id"].map(price_map)
+
+    wrong_price = (
+        df["unit_price"].notna()
+        & catalog_price.notna()
+        & np.isclose(
+            df["unit_price"] / catalog_price,
+            100
+        )
+    )
+
+    log_issue(
+        "order_items",
+        "unit_price 100 times catalog price",
+        wrong_price.sum(),
+        "divided by 100",
+        "price matched products table"
+    )
+
+    df.loc[wrong_price, "unit_price"] /= 100
+
+    # =========================================
+    # Priority 3: Fill missing unit prices
+    # from products table
+
+    missing_price = df["unit_price"].isna()
+
+    recovered_price = df["product_id"].map(price_map)
+
+    filled_price = missing_price & recovered_price.notna()
+
+    df.loc[filled_price, "unit_price"] = (
+        recovered_price.loc[filled_price]
+    )
+
+    log_issue(
+        "order_items",
+        "missing unit_price",
+        missing_price.sum(),
+        "filled from products table",
+        f"{filled_price.sum()} prices recovered"
+    )
+
+    remaining_price = df["unit_price"].isna().sum()
+
+    log_issue(
+        "order_items",
+        "unrecovered unit_price",
+        remaining_price,
+        "kept as NaN",
+        "product price unavailable"
+    )
+
+    # =========================================
+    # Priority 4: Check quantity with order status
+
+    status_map = orders.set_index("order_id")["status"]
+
+    df["order_status"] = df["order_id"].map(status_map)
+
+    negative_qty = df["quantity"] < 0
+    zero_qty = df["quantity"] == 0
+
+    # Flag quantity problems
+
+    df["quantity_issue"] = "normal"
+
+    df.loc[negative_qty, "quantity_issue"] = "negative"
+    df.loc[zero_qty, "quantity_issue"] = "zero"
+
+    # Check negative quantities against status
+
+    df["quantity_status_check"] = "normal"
+
+    df.loc[
+        negative_qty & (df["order_status"] != "returned"),
+        "quantity_status_check"
+    ] = "negative_in_non_returned_order"
+
+    df.loc[
+        negative_qty & (df["order_status"] == "returned"),
+        "quantity_status_check"
+    ] = "negative_in_returned_order"
+
+    df.loc[
+        zero_qty,
+        "quantity_status_check"
+    ] = "zero_quantity_review"
+
+    log_issue(
+        "order_items",
+        "negative quantity",
+        negative_qty.sum(),
+        "kept and flagged",
+        "check against order status"
+    )
+
+    log_issue(
+        "order_items",
+        "zero quantity",
+        zero_qty.sum(),
+        "kept and flagged",
+        "zero quantity needs review"
+    )
+
+    # Detailed status report
+
+    for status in ["completed", "cancelled", "returned"]:
+
+        neg_count = (
+            negative_qty & (df["order_status"] == status)
+        ).sum()
+
+        zero_count = (
+            zero_qty & (df["order_status"] == status)
+        ).sum()
+
+        log_issue(
+            "order_items",
+            f"negative quantity in {status}",
+            neg_count,
+            "kept and flagged",
+            "quantity status comparison"
+        )
+
+        log_issue(
+            "order_items",
+            f"zero quantity in {status}",
+            zero_count,
+            "kept and flagged",
+            "quantity status comparison"
+        )
+
+    # =========================================
+    # Priority 5: Mark invalid product IDs
+
+    df["product_id_known"] = df["product_id"].isin(
+        products["product_id"]
+    )
+
+    unknown_product = (~df["product_id_known"]).sum()
+
+    log_issue("order_items",
+        "unknown product_id",
+        unknown_product,
+        "kept and flagged",
+        "product_id not found in products table"
+    )
+
+    return df
+
+
+
+
+
 def run_cleaning():
+
     quality_log.clear()
-#---------load data   
-    customers, products = load_store_master()     
+    # Load data
+    customers, products = load_store_master()
     OrdersAll = load_orders()
-#---------call cleaner func 
-    customers = CustomersClean(customers)     
+    order_items = load_order_items()
+    # Clean master tables
+    customers = CustomersClean(customers)
     products = ProductsClean(products)
-    OrdersAll = OrdersAllClean(OrdersAll , customers)
+
+    # Clean orders
+    OrdersAll = OrdersAllClean(OrdersAll, customers )
+
+    # Clean order items
+    order_items = OrderItemsClean(order_items,products, OrdersAll )
+
+    # Save quality report
     Olog(PROCESSED / "Olog.csv")
-    return customers, products , OrdersAll
+
+    return customers, products, OrdersAll, order_items
     
 
 if __name__ == "__main__":
