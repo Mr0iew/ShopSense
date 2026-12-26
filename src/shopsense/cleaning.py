@@ -40,7 +40,7 @@ def CustomersClean(df):
 
 #city
     empCCITY = df["city"].isna().sum()
-    log_issue("customers","missing city",empCNAME , "filled with unknown","fill empty cell")    
+    log_issue("customers","missing city",empCCITY , "filled with unknown","fill empty cell")    
 #===loging for missing customers city    
     df["city"] = df["city"].str.strip().str.title().fillna("unknown")
     
@@ -88,11 +88,81 @@ def ProductsClean(df):
 
 #============================================================================================
 #cleaning-Orders_All
-def OrdersAllClean(df):
+#============================================================================================
+#cleaning-Orders_All
+
+def count_spelling_variants(raw):
+    # rows whose spelling differs from the most common spelling of the same value
+    raw = raw.dropna()
+    clean = raw.str.strip().str.lower()
+    main = raw.groupby(clean).agg(lambda s: s.value_counts().index[0])
+    return int((raw != clean.map(main)).sum())
+
+def OrdersAllClean(df, customers=None):
     df = df.copy()
-    
+# ids: remove extra spaces
+    for col in ["order_id", "customer_id"]:
+        stripped = df[col].astype(str).str.strip()
+        spaceID = (stripped != df[col]).sum()
+        log_issue("orders", col + " has extra spaces", spaceID, "stripped", "same id must look the same in every table")
+#===loging for ids with extra spaces
+        df[col] = stripped
 
+# ids: check the format (flag only)
+    badOID = ~df["order_id"].str.fullmatch(r"O\d{6}")
+    log_issue("orders","order_id wrong format",badOID.sum(),"kept, flagged only","expected O + 6 digits")
+    badCID = ~df["customer_id"].str.fullmatch(r"C\d{5}")
+    log_issue("orders","customer_id wrong format",badCID.sum(),"kept, flagged only","expected C + 5 digits")
+#===loging for wrong id format
 
+# order_date: two formats, parse each one with an explicit format
+    raw = df["order_date"].astype(str).str.strip()
+    hasSlash = raw.str.contains("/", na=False)
+    log_issue("orders","date in dd/mm/yyyy format",hasSlash.sum(),"parsed with explicit format","unify to one datetime type")
+#===loging for dd/mm/yyyy dates
+    isoDate = pd.to_datetime(raw.where(~hasSlash), format="%Y-%m-%d", errors="coerce")
+    dmyDate = pd.to_datetime(raw.where(hasSlash), format="%d/%m/%Y", errors="coerce")
+    df["order_date"] = isoDate.fillna(dmyDate)
+    badDate = df["order_date"].isna().sum()
+    log_issue("orders","unparseable date",badDate,"left as NaT","no known format matched")
+#===loging for unparseable dates
+    outDate = (df["order_date"] < "2020-01-01") | (df["order_date"] > pd.Timestamp.today())
+    log_issue("orders","date out of plausible range",outDate.sum(),"kept, flagged only","before 2020 or in the future")
+#===loging for dates out of range
+
+# status and payment_method: strip + lowercase
+    for col in ["status", "payment_method"]:
+        varO = count_spelling_variants(df[col])
+        log_issue("orders", col + " inconsistent spelling", varO, "strip + lowercase", "same value written in different ways")
+#===loging for inconsistent spelling
+        df[col] = df[col].str.strip().str.lower()
+
+# payment_method: empty cells
+    empPAY = df["payment_method"].isna().sum()
+    log_issue("orders","missing payment_method",empPAY,"filled with unknown","keep orders; revenue unaffected")
+#===loging for missing payment_method
+    df["payment_method"] = df["payment_method"].fillna("unknown")
+
+# status: only 3 values are allowed (flag only)
+    wrongStatus = ~df["status"].isin({"completed", "cancelled", "returned"})
+    log_issue("orders","unexpected status value",wrongStatus.sum(),"kept, flagged only","needs manual review")
+#===loging for unexpected status
+
+# cleaning and remove duplicates
+    dupO = df.duplicated(subset="order_id").sum()
+    log_issue("orders","duplicate order_id",dupO,"dropped (kept first)","same order recorded twice")
+#===loging for duplicated order
+    df.drop_duplicates(subset="order_id", keep="first", inplace=True)
+
+# customers: registered or not (flag only, do not drop)
+    if customers is not None:
+        df["customer_known"] = df["customer_id"].isin(customers["customer_id"])
+        unknownC = (~df["customer_known"]).sum()
+        log_issue("orders","customer_id not in customers table",unknownC,"kept, flagged customer_known=False","revenue is real; customer analysis must skip them")
+#===loging for unregistered customers
+    return df
+
+#=============================================================================================
 def run_cleaning():
     quality_log.clear()
 #---------load data   
@@ -101,9 +171,10 @@ def run_cleaning():
 #---------call cleaner func 
     customers = CustomersClean(customers)     
     products = ProductsClean(products)
-    OrdersAll = OrdersAllClean(OrdersAll)
+    OrdersAll = OrdersAllClean(OrdersAll , customers)
     Olog(PROCESSED / "Olog.csv")
-    return customers, products
+    return customers, products , OrdersAll
+    
 
 if __name__ == "__main__":
     run_cleaning()
